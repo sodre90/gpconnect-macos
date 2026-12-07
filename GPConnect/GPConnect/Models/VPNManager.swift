@@ -204,6 +204,18 @@ class VPNManager: ObservableObject {
         appendLog("SAML auth failed: \(error)")
     }
 
+    /// The user closed the login window. Back to idle rather than `.error`: nothing failed.
+    func cancelAuthentication() {
+        guard status == .authenticating else { return }
+        showAuthWindow = false
+        status = .disconnected
+        appendLog("SAML login cancelled")
+        if let pending = pendingCLIAuth {
+            pendingCLIAuth = nil
+            pending(.failure(GPConnectError.authFailed("Login cancelled in GPConnect")))
+        }
+    }
+
     func disconnect() {
         guard status == .connected || status == .connecting else { return }
         status = .disconnecting
