@@ -176,6 +176,9 @@ class VPNManager: ObservableObject {
     }
 
     func onSAMLComplete(_ result: SAMLResult) {
+        // The web view dispatches its result asynchronously, so it can land after the user
+        // cancelled; starting a tunnel then would bring up one they abandoned.
+        guard status == .authenticating else { return }
         showAuthWindow = false
         if let pending = pendingCLIAuth {
             pendingCLIAuth = nil
@@ -191,6 +194,7 @@ class VPNManager: ObservableObject {
     }
 
     func onSAMLFailed(_ error: String) {
+        guard status == .authenticating else { return }
         showAuthWindow = false
         if let pending = pendingCLIAuth {
             pendingCLIAuth = nil

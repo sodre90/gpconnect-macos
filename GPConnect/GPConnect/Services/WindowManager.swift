@@ -71,12 +71,13 @@ class WindowManager: NSObject, ObservableObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow, window === samlWindow else { return }
+        // Drop the web view now: it would otherwise keep polling the IdP until the window is
+        // freed, which in this LSUIElement app can wait for the next UI event.
+        samlWindow = nil
+        window.contentView = nil
         endSAMLLoginActivity()
         guard let vpnManager = samlVPNManager else { return }
         samlVPNManager = nil
-        // The closed window is kept (isReleasedWhenClosed = false), and its web view would keep
-        // polling the IdP — an approved push could then start a tunnel the user abandoned.
-        window.contentView = nil
         vpnManager.cancelAuthentication()
     }
 
