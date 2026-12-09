@@ -176,6 +176,9 @@ class VPNManager: ObservableObject {
     }
 
     func onSAMLComplete(_ result: SAMLResult) {
+        // The web view dispatches its result asynchronously, so it can land after the user
+        // cancelled; starting a tunnel then would bring up one they abandoned.
+        guard status == .authenticating else { return }
         showAuthWindow = false
         if let pending = pendingCLIAuth {
             pendingCLIAuth = nil
@@ -191,6 +194,7 @@ class VPNManager: ObservableObject {
     }
 
     func onSAMLFailed(_ error: String) {
+        guard status == .authenticating else { return }
         showAuthWindow = false
         if let pending = pendingCLIAuth {
             pendingCLIAuth = nil
@@ -202,6 +206,18 @@ class VPNManager: ObservableObject {
         status = .error
         errorMessage = error
         appendLog("SAML auth failed: \(error)")
+    }
+
+    /// The user closed the login window. Back to idle rather than `.error`: nothing failed.
+    func cancelAuthentication() {
+        guard status == .authenticating else { return }
+        showAuthWindow = false
+        status = .disconnected
+        appendLog("SAML login cancelled")
+        if let pending = pendingCLIAuth {
+            pendingCLIAuth = nil
+            pending(.failure(GPConnectError.authFailed("Login cancelled in GPConnect")))
+        }
     }
 
     func disconnect() {

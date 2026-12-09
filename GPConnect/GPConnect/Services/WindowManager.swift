@@ -10,6 +10,9 @@ class WindowManager: NSObject, ObservableObject, NSWindowDelegate {
     private var settingsWindow: NSWindow?
     private var logsWindow: NSWindow?
     private var samlLoginActivity: NSObjectProtocol?
+    /// Set while a login is in progress; cleared by `closeSAMLAuth` so a programmatic close
+    /// (login finished or failed) is not mistaken for the user cancelling.
+    private weak var samlVPNManager: VPNManager?
 
     func openSAMLAuth(vpnManager: VPNManager) {
         if let existing = samlWindow, existing.isVisible {
@@ -44,6 +47,7 @@ class WindowManager: NSObject, ObservableObject, NSWindowDelegate {
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         self.samlWindow = window
+        self.samlVPNManager = vpnManager
     }
 
     /// The IdP page polls JavaScript while waiting for Okta Verify approval, and WebKit
@@ -59,6 +63,7 @@ class WindowManager: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     func closeSAMLAuth() {
+        samlVPNManager = nil
         samlWindow?.close()
         samlWindow = nil
         endSAMLLoginActivity()
@@ -66,7 +71,14 @@ class WindowManager: NSObject, ObservableObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow, window === samlWindow else { return }
+        // Drop the web view now: it would otherwise keep polling the IdP until the window is
+        // freed, which in this LSUIElement app can wait for the next UI event.
+        samlWindow = nil
+        window.contentView = nil
         endSAMLLoginActivity()
+        guard let vpnManager = samlVPNManager else { return }
+        samlVPNManager = nil
+        vpnManager.cancelAuthentication()
     }
 
     private func endSAMLLoginActivity() {
